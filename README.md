@@ -72,7 +72,7 @@ uses only `std`.
 
 ## Quick start
 
-```rust
+```Rust
 use streamscribe::types::*;
 use streamscribe::model::{define_model, serialize, deserialize};
 
@@ -141,7 +141,7 @@ round out the low-level surface.
 
 ### Two-object style: `WireWriter` / `WireReader`
 
-```rust
+```Rust
 use streamscribe::types::Endian;
 use streamscribe::reader::WireReader;
 use streamscribe::writer::WireWriter;
@@ -195,7 +195,7 @@ assert_eq!(r.try_read_u8(), None);
 
 ### One-object style: `MutableStream` / `ImmutableStream` / `StreamBuilder`
 
-```rust
+```Rust
 use streamscribe::stream::{create_mutable_stream, MutableStream};
 
 let mut stream = MutableStream::new();
@@ -280,7 +280,7 @@ and serialize `Row`s against it.
 
 ### Declaring a model
 
-```rust
+```Rust
 use std::sync::Arc;
 use streamscribe::types::*;
 use streamscribe::model::define_model;
@@ -317,7 +317,7 @@ cases are shared as `Arc<ModelDef>` — define each shape once and reuse it.
 
 Enums are plain definitions — no derive macro:
 
-```rust
+```Rust
 let mut kind = EnumDef::new("ModeKind", ScalarType::Int32);
 kind.values.insert("Off".into(), 0);
 kind.values.insert("On".into(), 1);
@@ -375,7 +375,7 @@ mirroring .NET's `ScribeFormat`:
 | `VarInt32` | variable-length signed 32-bit (sign-bit form — not zigzag) |
 | `SevenBit` | .NET 7-bit-encoded int (also used for `char` and length prefixes; −1 is five bytes, like `BinaryWriter`) |
 
-```rust
+```Rust
 FieldDef::new("C", 2, TypeOptions::scalar(ScalarType::UInt32).with_format(IntFormat::VarUInt32))
 FieldDef::new("D", 3, TypeOptions::scalar(ScalarType::Int32).with_format(IntFormat::Int24))
 ```
@@ -396,7 +396,7 @@ a historical quirk returning `""` there).
 `.with_pad_after(n)` appends `n` zero bytes after the member on write and
 skips them on read:
 
-```rust
+```Rust
 let framing = define_model(ModelDef::new("GoldenFraming", vec![
     FieldDef::new("Length", 0, TypeOptions::scalar(ScalarType::UInt32)),
     FieldDef::new("Payload", 1, TypeOptions::bytes()).with_count_from("Length"),
@@ -411,7 +411,7 @@ Fields sharing one `Order` and marked `.with_bits(offset, width)` pack
 LSB-first into a single unit (the unit width is the max offset+width,
 rounded into the scalar's width):
 
-```rust
+```Rust
 let bits = define_model(ModelDef::new("GoldenBits", vec![
     FieldDef::new("Kind", 0, TypeOptions::scalar(ScalarType::UInt32)).with_bits(0, 2),
     FieldDef::new("Flags", 0, TypeOptions::scalar(ScalarType::UInt32)).with_bits(2, 3),
@@ -431,7 +431,7 @@ against the actual collection — a mismatch throws
 (`Value::UInt(9)` against a 1-byte payload fails with a `CountFrom` error);
 on read the named field drives the count:
 
-```rust
+```Rust
 FieldDef::new("Payload", 1, TypeOptions::bytes()).with_count_from("Length")
 ```
 
@@ -449,7 +449,7 @@ Supported forms (all checked against *earlier* members):
   enum's `values` map)
 - integral comparisons: `"Count != 0"`, `"Kind == 2"`, …
 
-```rust
+```Rust
 let packet = define_model(ModelDef::new("ModePacket", vec![
     FieldDef::new("Mode", 0, TypeOptions::enum_def(mode_ty)),
     FieldDef::new("Extra", 1, TypeOptions::string()).with_when("Mode == On"),
@@ -472,7 +472,7 @@ the G6 golden vectors (full vs. short).
 
 A union is a VarUInt32 tag followed by the case model's bytes (WIRE-SPEC §9):
 
-```rust
+```Rust
 let circle = define_model(ModelDef::new("Circle", vec![
     FieldDef::new("Radius", 0, TypeOptions::scalar(ScalarType::Float64)),
 ])).unwrap();
@@ -501,7 +501,7 @@ Every model/union has a stable FNV-1a layout hash — the same fingerprint
 every StreamScribe port computes, so peers can refuse mismatched schemas
 before exchanging payloads:
 
-```rust
+```Rust
 use streamscribe::layout::{LayoutTarget, ensure_compatible, fingerprint, layout_hash};
 
 let target = LayoutTarget::Model(player.clone());
@@ -533,7 +533,7 @@ above.
 
 A converter owns its member's bytes completely (WIRE-SPEC §11). The trait:
 
-```rust
+```Rust
 pub trait Converter: Send + Sync {
     fn name(&self) -> &str;  // stable name for layout hashing (built-ins carry .NET names)
     fn write(&self, writer: &mut WireWriter, value: &Value, ctx: &ConverterContext) -> Result<()>;
@@ -544,7 +544,7 @@ pub trait Converter: Send + Sync {
 `ConverterContext` carries the member's effective `Endian` and the active
 `ScribeOptions` caps. Attach one inline:
 
-```rust
+```Rust
 use streamscribe::converters::{crc32_converter, lz4_converter};
 
 FieldDef::new("Data", 1, TypeOptions::bytes()).with_count_from("Length")
@@ -571,7 +571,7 @@ Built-ins:
 Named converters (process-wide registry, mirroring
 `[ScribeConverter("name")]`):
 
-```rust
+```Rust
 use std::sync::Arc;
 use streamscribe::converters::register_converter;
 
@@ -590,7 +590,7 @@ unknown name. The name participates in the layout hash
 
 ### Serializing into existing streams
 
-```rust
+```Rust
 use streamscribe::model::{read_object, serialized_size, write_object};
 use streamscribe::reader::WireReader;
 use streamscribe::types::ScribeOptions;
@@ -617,7 +617,7 @@ let back = read_object(&mut r, &model, options).unwrap();
 Length-prefixed frames (default: u32 little-endian, byte-identical to the
 pre-3.3.0 .NET framing):
 
-```rust
+```Rust
 use streamscribe::framing::{FramingOptions, read_frame, write_frame};
 
 let opts = FramingOptions::default();
@@ -661,7 +661,7 @@ WIRE-SPEC §14: strictly-increasing `u32` tag + `u32` length (both
 little-endian) + payload. Tag 0 is reserved. This is a distinct opt-in
 contract — never a retrofit of the ordered format.
 
-```rust
+```Rust
 use streamscribe::framing::{TaggedOptions, read_all_fields, write_all_fields, write_tagged};
 
 let bytes = write_tagged(&[(7, &[9u8][..]), (1, &[1u8, 2][..])]).unwrap(); // sorted on write
@@ -700,7 +700,7 @@ fails with a typed `ScribeError`, never a panic.
 
 ### Diagnostics: baselines and inspection
 
-```rust
+```Rust
 use streamscribe::debug::{baselines_match, dump_baseline, inspect, verify_baseline};
 use streamscribe::layout::LayoutTarget;
 
@@ -730,7 +730,7 @@ let dump = inspect(&LayoutTarget::Model(player), &bytes).unwrap(); // annotated 
 `deserialize_json_union` for union roots) implement the shared JSON mapping
 for model/union roots via `LayoutTarget`:
 
-```rust
+```Rust
 use streamscribe::json::{deserialize_json, serialize_json};
 use streamscribe::layout::LayoutTarget;
 
@@ -755,7 +755,7 @@ grammar (the same text the .NET CLI's `schema idl` emits) into
 `IdlDocument { models, enums, unions }` definitions that serialize and
 export like hand-built ones:
 
-```rust
+```Rust
 let doc = streamscribe::idl::parse_idl(
     "model Ping { 0: int32 seq }\n\
      union Signal { 1: Ping }\n\
