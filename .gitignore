@@ -1,0 +1,11 @@
+# Rust
+/target/
+**/*.rs.bk
+Cargo.lock
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

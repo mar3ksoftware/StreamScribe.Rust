@@ -1,0 +1,19 @@
+[package]
+name = "streamscribe"
+version = "3.3.0"
+edition = "2021"
+rust-version = "1.70"
+description = "Schema-driven binary serialization — byte-compatible Rust port of StreamScribe (.NET wire format, golden-vector locked)"
+license = "GPL-3.0-only"
+repository = "https://github.com/mar3ksoftware/StreamScribe.Rust"
+homepage = "https://github.com/mar3ksoftware/StreamScribe.Rust"
+readme = "README.md"
+keywords = ["serialization", "binary", "wire-format", "codec"]
+categories = ["encoding"]
+
+# Zero runtime dependencies by design: the wire codec, LZ4 block codec,
+# JSON projection and schema IDL are all implemented in this crate.
+[dependencies]
+
+[profile.release]
+lto = true
