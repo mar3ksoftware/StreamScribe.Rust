@@ -21,13 +21,11 @@ through the pluggable [`brotli::BrotliCodec`](src/brotli.rs) trait.
 
 ```toml
 [dependencies]
-streamscribe = { git = "https://github.com/mar3ksoftware/StreamScribe.Rust", tag = "v3.3.0" }
+streamscribe = "3.3.0"
 ```
 
-Requires Rust **1.70+** (edition 2021). crates.io publication is pending;
-until then use the git dependency above (or a path dependency while
-developing against a checkout). No runtime dependencies — the test suite
-uses only `std`.
+Requires Rust **1.70+** (edition 2021). No runtime dependencies — the
+test suite uses only `std`.
 
 ## Contents
 
@@ -960,8 +958,8 @@ standards (documented public API, golden-vector coverage for wire changes).
 
 Standard single-crate layout: the library lives in `src/lib.rs` with modules
 split by topic, integrated tests in `tests/`, and the golden vectors in
-`testdata/`. The crate publishes as `streamscribe` on crates.io (pending)
-and is consumed from git at tag `v3.3.0`.
+`testdata/`. The crate is published as `streamscribe` on crates.io;
+the same tree is tagged `v3.3.0` on GitHub.
 
 ```
 src/
