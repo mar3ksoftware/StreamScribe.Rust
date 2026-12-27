@@ -2,7 +2,7 @@
 //!
 //! Two shapes mirror the .NET split: [`ScribeError::Format`] for malformed or
 //! unsupported content (the .NET `ScribeSerializationException` analogue) and
-//! [`ScribeError::Truncated`] for inputs that end earlier than the stream
+//! [`ScribeError::TruncatedInput`] for inputs that end earlier than the stream
 //! requires (the .NET `EndOfStreamException` analogue). Tests and callers can
 //! match on the variant; the message strings mirror the .NET texts.
 
@@ -22,7 +22,7 @@ pub enum ScribeError {
     /// Malformed content, schema problems, cap violations, unsupported values.
     Format(String),
     /// Input ended before a required value was complete.
-    Truncated(String),
+    TruncatedInput(String),
     /// A cursor move landed outside the buffer (interactive pointer).
     PointerOverflow(String),
     /// A stream slot was used twice (`StreamBuilder` consume-once rule).
@@ -39,14 +39,14 @@ impl ScribeError {
 
     /// Builds a truncated-input error with the given message.
     pub fn truncated(message: impl Into<String>) -> Self {
-        ScribeError::Truncated(message.into())
+        ScribeError::TruncatedInput(message.into())
     }
 
     /// The message carried by this error, regardless of variant.
     pub fn message(&self) -> &str {
         match self {
             ScribeError::Format(m)
-            | ScribeError::Truncated(m)
+            | ScribeError::TruncatedInput(m)
             | ScribeError::PointerOverflow(m)
             | ScribeError::ContextNull(m)
             | ScribeError::Handshake(m) => m,

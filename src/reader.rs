@@ -7,7 +7,7 @@ use crate::float16;
 use crate::guid::ScribeGuid;
 use crate::text;
 use crate::times::ScribeDateTimeOffset;
-use crate::types::{Endian, LengthPrefix, TextEncoding};
+use crate::types::{Endian, ScribeLengthPrefix, ScribeTextEncoding};
 
 /// A forward-only cursor over a byte buffer with a maximum-length cap.
 #[derive(Debug)]
@@ -113,7 +113,7 @@ impl WireReader {
     /// Byte at an absolute index.
     pub fn byte_at(&self, index: usize) -> Result<u8> {
         self.bytes.get(index).copied().ok_or_else(|| {
-            ScribeError::Truncated(format!(
+            ScribeError::TruncatedInput(format!(
                 "Index {index} is outside the stream (length {}).",
                 self.bytes.len()
             ))
@@ -122,7 +122,7 @@ impl WireReader {
 
     fn need(&self, count: usize) -> Result<()> {
         if self.pos + count > self.bytes.len() {
-            return Err(ScribeError::Truncated(format!(
+            return Err(ScribeError::TruncatedInput(format!(
                 "Cannot read {count} bytes at position {} (got {}).",
                 self.pos,
                 self.bytes.len().saturating_sub(self.pos)
@@ -153,7 +153,7 @@ impl WireReader {
     pub fn read_exactly_into(&mut self, dest: &mut [u8]) -> Result<()> {
         let got = self.remaining().min(dest.len());
         if got < dest.len() {
-            return Err(ScribeError::Truncated(format!(
+            return Err(ScribeError::TruncatedInput(format!(
                 "Cannot read {} bytes at position {} (got {}).",
                 dest.len(),
                 self.pos,
@@ -410,13 +410,13 @@ impl WireReader {
     }
 
     /// Reads a length prefix (cap-checked against `max_array_length`).
-    pub fn read_length_prefix(&mut self, prefix: LengthPrefix, e: Endian) -> Result<usize> {
+    pub fn read_length_prefix(&mut self, prefix: ScribeLengthPrefix, e: Endian) -> Result<usize> {
         let v: u64 = match prefix {
-            LengthPrefix::VarUInt32 => self.read_var_uint32()? as u64,
-            LengthPrefix::U8 => self.read_u8()? as u64,
-            LengthPrefix::U16 => self.take_u16(e)? as u64,
-            LengthPrefix::U32 => self.take_u32(e)? as u64,
-            LengthPrefix::None => return Ok(self.remaining()),
+            ScribeLengthPrefix::VarUInt32 => self.read_var_uint32()? as u64,
+            ScribeLengthPrefix::U8 => self.read_u8()? as u64,
+            ScribeLengthPrefix::U16 => self.take_u16(e)? as u64,
+            ScribeLengthPrefix::U32 => self.take_u32(e)? as u64,
+            ScribeLengthPrefix::None => return Ok(self.remaining()),
         };
         if v > self.max_array_length as u64 {
             return Err(ScribeError::format(format!(
@@ -457,14 +457,14 @@ impl WireReader {
     }
 
     /// Reads a prefixed string.
-    pub fn read_string(&mut self, encoding: TextEncoding, prefix: LengthPrefix, e: Endian) -> Result<String> {
+    pub fn read_string(&mut self, encoding: ScribeTextEncoding, prefix: ScribeLengthPrefix, e: Endian) -> Result<String> {
         let len = self.read_length_prefix(prefix, e)?;
         let payload = self.read_bytes(len)?;
         text::decode_string(&payload, encoding, e)
     }
 
     /// Reads a prefixed blob.
-    pub fn read_blob(&mut self, prefix: LengthPrefix, e: Endian) -> Result<Vec<u8>> {
+    pub fn read_blob(&mut self, prefix: ScribeLengthPrefix, e: Endian) -> Result<Vec<u8>> {
         let len = self.read_length_prefix(prefix, e)?;
         self.read_bytes(len)
     }
@@ -473,7 +473,7 @@ impl WireReader {
     pub fn read_string_u8(&mut self) -> Result<String> {
         let len = self.read_u8()? as usize;
         let payload = self.read_bytes(len)?;
-        text::decode_string(&payload, TextEncoding::Utf8, Endian::Little)
+        text::decode_string(&payload, ScribeTextEncoding::Utf8, Endian::Little)
     }
 
     /// UTF-8 string with a U16-LE length prefix.
@@ -486,14 +486,14 @@ impl WireReader {
             )));
         }
         let payload = self.read_bytes(len)?;
-        text::decode_string(&payload, TextEncoding::Utf8, Endian::Little)
+        text::decode_string(&payload, ScribeTextEncoding::Utf8, Endian::Little)
     }
 
     /// UTF-8 string with a U32-LE length prefix.
     pub fn read_string_u32(&mut self) -> Result<String> {
-        let len = self.read_length_prefix(LengthPrefix::U32, Endian::Little)?;
+        let len = self.read_length_prefix(ScribeLengthPrefix::U32, Endian::Little)?;
         let payload = self.read_bytes(len)?;
-        text::decode_string(&payload, TextEncoding::Utf8, Endian::Little)
+        text::decode_string(&payload, ScribeTextEncoding::Utf8, Endian::Little)
     }
 
     /// CRC-32 (IEEE) over the whole input.

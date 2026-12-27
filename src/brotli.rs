@@ -25,12 +25,12 @@ pub trait BrotliCodec: Send + Sync {
 }
 
 /// Builds the Brotli converter around an optional caller-supplied codec.
-pub fn make_brotli_converter(max_array_length: usize, codec: Option<Arc<dyn BrotliCodec>>) -> Arc<dyn Converter> {
-    Arc::new(BrotliConverter { max_array_length, codec })
+pub fn make_brotli_converter(max_array_length: usize, codec: Option<Arc<dyn BrotliCodec>>) -> Arc<dyn ScribeConverter> {
+    Arc::new(ScribeBrotliConverter { max_array_length, codec })
 }
 
 /// The Brotli converter (see module docs).
-pub struct BrotliConverter {
+pub struct ScribeBrotliConverter {
     /// Maximum accepted compressed/decompressed length.
     pub max_array_length: usize,
     /// The caller-supplied codec, if any.
@@ -40,7 +40,7 @@ pub struct BrotliConverter {
 const UNAVAILABLE: &str =
     "Brotli codec unavailable: pass a BrotliCodec (e.g. wrapping the `brotli` crate) to make_brotli_converter.";
 
-impl Converter for BrotliConverter {
+impl ScribeConverter for ScribeBrotliConverter {
     fn name(&self) -> &str {
         "StreamScribe.Serialization.ScribeBrotliConverter"
     }

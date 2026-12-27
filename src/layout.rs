@@ -86,13 +86,13 @@ fn format_name(format: IntFormat) -> &'static str {
     }
 }
 
-fn prefix_int(prefix: LengthPrefix) -> u32 {
+fn prefix_int(prefix: ScribeLengthPrefix) -> u32 {
     match prefix {
-        LengthPrefix::None => 1,
-        LengthPrefix::U8 => 2,
-        LengthPrefix::U16 => 3,
-        LengthPrefix::U32 => 4,
-        LengthPrefix::VarUInt32 => 5,
+        ScribeLengthPrefix::None => 1,
+        ScribeLengthPrefix::U8 => 2,
+        ScribeLengthPrefix::U16 => 3,
+        ScribeLengthPrefix::U32 => 4,
+        ScribeLengthPrefix::VarUInt32 => 5,
     }
 }
 
@@ -106,24 +106,24 @@ fn prefix_name(prefix_int: u32) -> &'static str {
     }
 }
 
-fn encoding_int(encoding: TextEncoding) -> u32 {
+fn encoding_int(encoding: ScribeTextEncoding) -> u32 {
     match encoding {
-        TextEncoding::Utf8 => 0,
-        TextEncoding::Ascii => 1,
-        TextEncoding::Latin1 => 2,
+        ScribeTextEncoding::Utf8 => 0,
+        ScribeTextEncoding::Ascii => 1,
+        ScribeTextEncoding::Latin1 => 2,
         // The TS/.NET plan collapses UTF-16LE/BE into one ordinal (3);
         // the member endianness distinguishes them in the hash.
-        TextEncoding::Utf16Le | TextEncoding::Utf16Be => 3,
+        ScribeTextEncoding::Utf16Le | ScribeTextEncoding::Utf16Be => 3,
     }
 }
 
-fn encoding_name(encoding: TextEncoding) -> &'static str {
+fn encoding_name(encoding: ScribeTextEncoding) -> &'static str {
     match encoding {
-        TextEncoding::Utf8 => "Utf8",
-        TextEncoding::Ascii => "Ascii",
-        TextEncoding::Latin1 => "Latin1",
-        TextEncoding::Utf16Le => "Utf16",
-        TextEncoding::Utf16Be => "Utf16BE",
+        ScribeTextEncoding::Utf8 => "Utf8",
+        ScribeTextEncoding::Ascii => "Ascii",
+        ScribeTextEncoding::Latin1 => "Latin1",
+        ScribeTextEncoding::Utf16Le => "Utf16",
+        ScribeTextEncoding::Utf16Be => "Utf16BE",
     }
 }
 
@@ -174,7 +174,7 @@ struct ResolvedMember {
     when: Option<String>,
     optional: bool,
     pad_after: usize,
-    text_encoding: TextEncoding,
+    text_encoding: ScribeTextEncoding,
     converter_segment: String,
     inline_converter: Option<String>,
     has_converter: bool,
@@ -211,14 +211,14 @@ fn resolve_member(field: &FieldDef, model: &ModelDef) -> ResolvedMember {
     let fixed_length = field.ty.fixed_length.unwrap_or(0);
     let prefix_int = if kind == KIND_STRING || kind == KIND_BYTES {
         if fixed_length > 0 {
-            prefix_int(LengthPrefix::None)
+            prefix_int(ScribeLengthPrefix::None)
         } else {
             prefix_int(resolve_prefix(&field.ty, model))
         }
     } else if kind == KIND_ARRAY || kind == KIND_LIST {
         prefix_int(resolve_prefix(&field.ty, model))
     } else {
-        prefix_int(LengthPrefix::VarUInt32)
+        prefix_int(ScribeLengthPrefix::VarUInt32)
     };
 
     let converter_segment = if let Some(name) = &field.ty.converter_name {
@@ -249,7 +249,7 @@ fn resolve_member(field: &FieldDef, model: &ModelDef) -> ResolvedMember {
         },
         optional: field.optional,
         pad_after: field.pad_after,
-        text_encoding: field.ty.text_encoding.unwrap_or(TextEncoding::Utf8),
+        text_encoding: field.ty.text_encoding.unwrap_or(ScribeTextEncoding::Utf8),
         converter_segment,
         inline_converter: field.ty.converter_name.clone(),
         has_converter: field.ty.converter.is_some(),
@@ -438,7 +438,7 @@ pub fn dump_layout(target: &LayoutTarget) -> String {
                 } else if m.has_converter {
                     details.push_str(&format!(", converter {}", m.converter_segment));
                 }
-                if m.text_encoding != TextEncoding::Utf8 {
+                if m.text_encoding != ScribeTextEncoding::Utf8 {
                     details.push_str(&format!(", {}", encoding_name(m.text_encoding)));
                 }
                 if m.optional {

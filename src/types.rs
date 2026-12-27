@@ -66,7 +66,7 @@ pub fn host_endian() -> Endian {
 
 /// Length framing for strings, blobs and collections (WIRE-SPEC §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum LengthPrefix {
+pub enum ScribeLengthPrefix {
     /// Variable-length unsigned 32-bit (7-bit groups) — the default.
     #[default]
     VarUInt32,
@@ -80,25 +80,25 @@ pub enum LengthPrefix {
     None,
 }
 
-impl LengthPrefix {
+impl ScribeLengthPrefix {
     /// Stable config name used by schema exporters/IDL.
     pub fn as_str(&self) -> &'static str {
         match self {
-            LengthPrefix::VarUInt32 => "varUInt32",
-            LengthPrefix::U8 => "u8",
-            LengthPrefix::U16 => "u16",
-            LengthPrefix::U32 => "u32",
-            LengthPrefix::None => "none",
+            ScribeLengthPrefix::VarUInt32 => "varUInt32",
+            ScribeLengthPrefix::U8 => "u8",
+            ScribeLengthPrefix::U16 => "u16",
+            ScribeLengthPrefix::U32 => "u32",
+            ScribeLengthPrefix::None => "none",
         }
     }
     /// Parses a config name; `None` for unknown input.
-    pub fn parse(s: &str) -> Option<LengthPrefix> {
+    pub fn parse(s: &str) -> Option<ScribeLengthPrefix> {
         match s {
-            "varUInt32" | "varuint32" | "VarUInt32" => Some(LengthPrefix::VarUInt32),
-            "u8" | "U8" => Some(LengthPrefix::U8),
-            "u16" | "U16" => Some(LengthPrefix::U16),
-            "u32" | "U32" => Some(LengthPrefix::U32),
-            "none" | "None" => Some(LengthPrefix::None),
+            "varUInt32" | "varuint32" | "VarUInt32" => Some(ScribeLengthPrefix::VarUInt32),
+            "u8" | "U8" => Some(ScribeLengthPrefix::U8),
+            "u16" | "U16" => Some(ScribeLengthPrefix::U16),
+            "u32" | "U32" => Some(ScribeLengthPrefix::U32),
+            "none" | "None" => Some(ScribeLengthPrefix::None),
             _ => None,
         }
     }
@@ -106,7 +106,7 @@ impl LengthPrefix {
 
 /// Text encodings for string members (WIRE-SPEC §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TextEncoding {
+pub enum ScribeTextEncoding {
     /// UTF-8 (the default).
     #[default]
     Utf8,
@@ -121,25 +121,25 @@ pub enum TextEncoding {
     Utf16Be,
 }
 
-impl TextEncoding {
+impl ScribeTextEncoding {
     /// Stable config name used by schema exporters/IDL.
     pub fn as_str(&self) -> &'static str {
         match self {
-            TextEncoding::Utf8 => "utf8",
-            TextEncoding::Ascii => "ascii",
-            TextEncoding::Latin1 => "latin1",
-            TextEncoding::Utf16Le => "utf16le",
-            TextEncoding::Utf16Be => "utf16be",
+            ScribeTextEncoding::Utf8 => "utf8",
+            ScribeTextEncoding::Ascii => "ascii",
+            ScribeTextEncoding::Latin1 => "latin1",
+            ScribeTextEncoding::Utf16Le => "utf16le",
+            ScribeTextEncoding::Utf16Be => "utf16be",
         }
     }
     /// Parses a config name (`"utf16"` means little-endian, per the other ports).
-    pub fn parse(s: &str) -> Option<TextEncoding> {
+    pub fn parse(s: &str) -> Option<ScribeTextEncoding> {
         match s {
-            "utf8" | "Utf8" | "UTF8" => Some(TextEncoding::Utf8),
-            "ascii" | "Ascii" | "ASCII" => Some(TextEncoding::Ascii),
-            "latin1" | "Latin1" => Some(TextEncoding::Latin1),
-            "utf16" | "utf16le" | "Utf16LE" => Some(TextEncoding::Utf16Le),
-            "utf16be" | "Utf16BE" => Some(TextEncoding::Utf16Be),
+            "utf8" | "Utf8" | "UTF8" => Some(ScribeTextEncoding::Utf8),
+            "ascii" | "Ascii" | "ASCII" => Some(ScribeTextEncoding::Ascii),
+            "latin1" | "Latin1" => Some(ScribeTextEncoding::Latin1),
+            "utf16" | "utf16le" | "Utf16LE" => Some(ScribeTextEncoding::Utf16Le),
+            "utf16be" | "Utf16BE" => Some(ScribeTextEncoding::Utf16Be),
             _ => None,
         }
     }
@@ -362,7 +362,7 @@ pub struct ConverterContext {
 }
 
 /// A member-level converter: it owns the member's bytes completely (WIRE-SPEC §11).
-pub trait Converter: Send + Sync {
+pub trait ScribeConverter: Send + Sync {
     /// Stable converter name used by layout hashing (built-ins carry their
     /// .NET type names, e.g. `ScribeCrc32Converter`).
     fn name(&self) -> &str;
@@ -418,13 +418,13 @@ pub struct TypeOptions {
     /// Integer encoding for integral scalars/enums.
     pub format: IntFormat,
     /// Length framing for strings/blobs/collections.
-    pub length_prefix: Option<LengthPrefix>,
+    pub length_prefix: Option<ScribeLengthPrefix>,
     /// Text encoding for strings.
-    pub text_encoding: Option<TextEncoding>,
+    pub text_encoding: Option<ScribeTextEncoding>,
     /// Exact byte/element count with no prefix (string/bytes/arrays at field level).
     pub fixed_length: Option<usize>,
     /// Custom converter (for `Custom`, and usable on scalar/string/bytes fields).
-    pub converter: Option<Arc<dyn Converter>>,
+    pub converter: Option<Arc<dyn ScribeConverter>>,
     /// Name of a converter registered via [`crate::converters::register_converter`]
     /// (mirrors `[ScribeConverter("name")]`).
     pub converter_name: Option<String>,
@@ -505,7 +505,7 @@ impl TypeOptions {
         t
     }
     /// A field owned by a custom converter.
-    pub fn custom(converter: Arc<dyn Converter>) -> Self {
+    pub fn custom(converter: Arc<dyn ScribeConverter>) -> Self {
         let mut t = TypeOptions::scalar(ScalarType::Byte);
         t.kind = TypeKind::Custom;
         t.converter = Some(converter);
@@ -522,12 +522,12 @@ impl TypeOptions {
         self
     }
     /// Sets the length prefix (builder style).
-    pub fn with_prefix(mut self, prefix: LengthPrefix) -> Self {
+    pub fn with_prefix(mut self, prefix: ScribeLengthPrefix) -> Self {
         self.length_prefix = Some(prefix);
         self
     }
     /// Sets the text encoding (builder style).
-    pub fn with_encoding(mut self, encoding: TextEncoding) -> Self {
+    pub fn with_encoding(mut self, encoding: ScribeTextEncoding) -> Self {
         self.text_encoding = Some(encoding);
         self
     }
@@ -537,7 +537,7 @@ impl TypeOptions {
         self
     }
     /// Attaches a custom converter to this field (builder style).
-    pub fn with_converter(mut self, converter: Arc<dyn Converter>) -> Self {
+    pub fn with_converter(mut self, converter: Arc<dyn ScribeConverter>) -> Self {
         self.converter = Some(converter);
         self
     }
@@ -624,7 +624,7 @@ pub struct ModelDef {
     /// Model-wide default byte order.
     pub default_endian: Option<Endian>,
     /// Model-wide default length prefix.
-    pub default_length_prefix: Option<LengthPrefix>,
+    pub default_length_prefix: Option<ScribeLengthPrefix>,
 }
 
 impl ModelDef {
@@ -818,8 +818,8 @@ pub fn resolve_endian(t: &TypeOptions, model: &ModelDef) -> Endian {
 }
 
 /// Resolves a member's effective length prefix (member, else model default, else VarUInt32).
-pub fn resolve_prefix(t: &TypeOptions, model: &ModelDef) -> LengthPrefix {
-    t.length_prefix.or(model.default_length_prefix).unwrap_or(LengthPrefix::VarUInt32)
+pub fn resolve_prefix(t: &TypeOptions, model: &ModelDef) -> ScribeLengthPrefix {
+    t.length_prefix.or(model.default_length_prefix).unwrap_or(ScribeLengthPrefix::VarUInt32)
 }
 
 /// The canonical value a `when`-absent or missing member reads back as.

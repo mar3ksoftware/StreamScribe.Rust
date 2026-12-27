@@ -9,15 +9,15 @@
 //!   `char::decode_utf16` (lone surrogates become U+FFFD on decode).
 
 use crate::errors::*;
-use crate::types::{Endian, TextEncoding};
+use crate::types::{Endian, ScribeTextEncoding};
 
 /// Encodes `s` in the given encoding/byte order.
-pub fn encode_string(s: &str, encoding: TextEncoding, endian: Endian) -> Vec<u8> {
+pub fn encode_string(s: &str, encoding: ScribeTextEncoding, endian: Endian) -> Vec<u8> {
     match encoding {
-        TextEncoding::Utf8 => s.as_bytes().to_vec(),
-        TextEncoding::Ascii => s.bytes().map(|b| b & 0x7F).collect(),
-        TextEncoding::Latin1 => s.chars().map(|c| (c as u32 & 0xFF) as u8).collect(),
-        TextEncoding::Utf16Le | TextEncoding::Utf16Be => {
+        ScribeTextEncoding::Utf8 => s.as_bytes().to_vec(),
+        ScribeTextEncoding::Ascii => s.bytes().map(|b| b & 0x7F).collect(),
+        ScribeTextEncoding::Latin1 => s.chars().map(|c| (c as u32 & 0xFF) as u8).collect(),
+        ScribeTextEncoding::Utf16Le | ScribeTextEncoding::Utf16Be => {
             let mut out = Vec::with_capacity(s.len() * 2);
             for unit in s.encode_utf16() {
                 push_u16(&mut out, unit, endian);
@@ -28,14 +28,14 @@ pub fn encode_string(s: &str, encoding: TextEncoding, endian: Endian) -> Vec<u8>
 }
 
 /// Decodes bytes in the given encoding/byte order.
-pub fn decode_string(bytes: &[u8], encoding: TextEncoding, endian: Endian) -> Result<String> {
+pub fn decode_string(bytes: &[u8], encoding: ScribeTextEncoding, endian: Endian) -> Result<String> {
     match encoding {
-        TextEncoding::Utf8 => String::from_utf8(bytes.to_vec())
+        ScribeTextEncoding::Utf8 => String::from_utf8(bytes.to_vec())
             .map_err(|e| ScribeError::format(format!("invalid UTF-8 string payload: {e}"))),
-        TextEncoding::Ascii | TextEncoding::Latin1 => {
+        ScribeTextEncoding::Ascii | ScribeTextEncoding::Latin1 => {
             Ok(bytes.iter().map(|b| *b as char).collect())
         }
-        TextEncoding::Utf16Le | TextEncoding::Utf16Be => {
+        ScribeTextEncoding::Utf16Le | ScribeTextEncoding::Utf16Be => {
             if bytes.len() % 2 != 0 {
                 return Err(ScribeError::format("UTF-16 payload has an odd byte count"));
             }

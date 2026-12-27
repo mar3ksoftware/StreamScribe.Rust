@@ -19,9 +19,9 @@ use streamscribe::debug::{
 use streamscribe::decimal::ScribeDecimal;
 use streamscribe::float16::{f16_bits_to_f32, f32_to_f16_bits, f64_to_f16_bits};
 use streamscribe::framing::{
-    compress_frame_payload, decompress_frame_payload, read_all_fields, read_frame, read_message,
-    scan_frames, scan_tagged_fields, write_all_fields, write_frame, write_message, write_tagged,
-    write_tagged_with_options, FrameCompression, FrameLengthPrefix, FramingOptions, TaggedField,
+    compress_frame_payload, decompress_frame_payload, read_all_fields, read_message_frame, read_message,
+    scan_frames, scan_tagged_fields, write_all_fields, write_message_frame, write_message, write_tagged,
+    write_tagged_with_options, ScribeFrameCompression, ScribeFrameLengthPrefix, ScribeFramingOptions, ScribeTaggedField,
     TaggedOptions,
 };
 use streamscribe::guid::ScribeGuid;
@@ -43,8 +43,8 @@ use streamscribe::stream::{
 use streamscribe::typed::{read_typed, write_typed, TypedEnv};
 use streamscribe::writer::WireWriter;
 use streamscribe::{
-    CodecContext, CollectionKind, Converter, ConverterContext, Endian, EnumDef, FieldDef,
-    IntFormat, LengthPrefix, ModelDef, Result, ScalarType, ScribeError, ScribeOptions, TypeOptions,
+    CodecContext, CollectionKind, ScribeConverter, ConverterContext, Endian, EnumDef, FieldDef,
+    IntFormat, ScribeLengthPrefix, ModelDef, Result, ScalarType, ScribeError, ScribeOptions, TypeOptions,
     UnionDef, Value,
 };
 use streamscribe::{row, row_get, Row};
@@ -128,7 +128,7 @@ fn g1_primitives() {
 fn golden_collections() -> ModelDef {
     define_model(ModelDef::new("GoldenCollections", vec![
         FieldDef::new("Numbers", 0, TypeOptions::array(s(ScalarType::Int32))),
-        FieldDef::new("Words", 1, TypeOptions::array(TypeOptions::string()).with_prefix(LengthPrefix::U16)),
+        FieldDef::new("Words", 1, TypeOptions::array(TypeOptions::string()).with_prefix(ScribeLengthPrefix::U16)),
     ])).unwrap()
 }
 
@@ -386,11 +386,11 @@ fn brotli_converter_without_codec_reports_clearly() {
 // Framing + tagged
 // ---------------------------------------------------------------------------
 
-fn read_all_frames(bytes: &[u8], options: &FramingOptions) -> Result<Vec<Vec<u8>>> {
+fn read_all_frames(bytes: &[u8], options: &ScribeFramingOptions) -> Result<Vec<Vec<u8>>> {
     let mut out = Vec::new();
     let mut offset = 0;
     while offset < bytes.len() {
-        let (payload, next) = read_frame(bytes, offset, options)?;
+        let (payload, next) = read_message_frame(bytes, offset, options)?;
         out.push(payload);
         offset = next;
     }
@@ -399,41 +399,41 @@ fn read_all_frames(bytes: &[u8], options: &FramingOptions) -> Result<Vec<Vec<u8>
 
 #[test]
 fn message_framing_round_trips() {
-    let opts = FramingOptions::default();
-    let mut bytes = write_frame(&[1, 2, 3], &opts).unwrap();
-    bytes.extend(write_frame(b"second", &opts).unwrap());
+    let opts = ScribeFramingOptions::default();
+    let mut bytes = write_message_frame(&[1, 2, 3], &opts).unwrap();
+    bytes.extend(write_message_frame(b"second", &opts).unwrap());
     let frames = read_all_frames(&bytes, &opts).unwrap();
     assert_eq!(frames, vec![vec![1, 2, 3], b"second".to_vec()]);
     assert!(matches!(
-        read_frame(&[5, 0, 0, 0, 1], 0, &opts),
-        Err(ScribeError::Truncated(_))
+        read_message_frame(&[5, 0, 0, 0, 1], 0, &opts),
+        Err(ScribeError::TruncatedInput(_))
     ));
 }
 
 #[test]
 fn framing_prefix_variants() {
     // U8: one-byte header.
-    let opts8 = FramingOptions::default().with_prefix(FrameLengthPrefix::U8);
-    let bytes = write_frame(&[1, 2, 3], &opts8).unwrap();
+    let opts8 = ScribeFramingOptions::default().with_prefix(ScribeFrameLengthPrefix::U8);
+    let bytes = write_message_frame(&[1, 2, 3], &opts8).unwrap();
     assert_eq!(bytes, vec![3, 1, 2, 3]);
     assert_eq!(read_all_frames(&bytes, &opts8).unwrap(), vec![vec![1, 2, 3]]);
-    assert!(write_frame(&vec![0u8; 300], &opts8).is_err());
+    assert!(write_message_frame(&vec![0u8; 300], &opts8).is_err());
 
     // U16 big-endian: 300-byte payload (header 0x01 0x2C); 70,000 overflows.
-    let opts16 = FramingOptions::default()
-        .with_prefix(FrameLengthPrefix::U16)
+    let opts16 = ScribeFramingOptions::default()
+        .with_prefix(ScribeFrameLengthPrefix::U16)
         .with_endian(Endian::Big);
     let payload300 = vec![7u8; 300];
-    let b16 = write_frame(&payload300, &opts16).unwrap();
+    let b16 = write_message_frame(&payload300, &opts16).unwrap();
     assert_eq!(&b16[..2], &[0x01, 0x2c]);
     assert_eq!(read_all_frames(&b16, &opts16).unwrap(), vec![payload300]);
-    assert!(write_frame(&vec![0u8; 70_000], &opts16).is_err());
+    assert!(write_message_frame(&vec![0u8; 70_000], &opts16).is_err());
 }
 
 #[test]
 fn model_message_framing_round_trips() {
     let model = golden_primitives();
-    let opts = FramingOptions::default();
+    let opts = ScribeFramingOptions::default();
     let row1 = row(vec![
         ("A", Value::Int(1)), ("B", Value::UInt(2)), ("C", Value::UInt(3)),
         ("D", Value::Int(4)), ("E", Value::Str("x".into())), ("F", Value::Bool(true)),
@@ -446,10 +446,10 @@ fn model_message_framing_round_trips() {
 
 #[test]
 fn lz4_compressed_frames() {
-    let opts = FramingOptions::default().with_compression(FrameCompression::Lz4);
+    let opts = ScribeFramingOptions::default().with_compression(ScribeFrameCompression::Lz4);
     let payload = b"compressible compressible compressible payload payload".to_vec();
-    let mut bytes = write_frame(&payload, &opts).unwrap();
-    bytes.extend(write_frame(&[], &opts).unwrap());
+    let mut bytes = write_message_frame(&payload, &opts).unwrap();
+    bytes.extend(write_message_frame(&[], &opts).unwrap());
     let frames = read_all_frames(&bytes, &opts).unwrap();
     assert_eq!(frames, vec![payload.clone(), Vec::new()]);
 
@@ -494,19 +494,19 @@ fn tagged_preservation_rewrites_in_order() {
     assert_eq!(reread, fields);
 
     let changed = vec![
-        TaggedField { tag: 1, payload: vec![10, 11] },
-        TaggedField { tag: 2, payload: vec![21] },
+        ScribeTaggedField { tag: 1, payload: vec![10, 11] },
+        ScribeTaggedField { tag: 2, payload: vec![21] },
     ];
     let rewritten = write_all_fields(&changed, &opts).unwrap();
     let back = read_all_fields(&rewritten, &opts).unwrap();
     assert_eq!(back[1].payload, vec![21]);
 
     let out_of_order = vec![
-        TaggedField { tag: 2, payload: vec![] },
-        TaggedField { tag: 1, payload: vec![] },
+        ScribeTaggedField { tag: 2, payload: vec![] },
+        ScribeTaggedField { tag: 1, payload: vec![] },
     ];
     assert!(write_all_fields(&out_of_order, &opts).is_err());
-    assert!(write_all_fields(&[TaggedField { tag: 0, payload: vec![] }], &opts).is_err());
+    assert!(write_all_fields(&[ScribeTaggedField { tag: 0, payload: vec![] }], &opts).is_err());
 }
 
 // ---------------------------------------------------------------------------
@@ -527,7 +527,7 @@ fn shape_union() -> UnionDef {
 fn unions_round_trip_by_tag() {
     let shape = Arc::new(shape_union());
     let ty = TypeOptions::union(shape.clone());
-    let env = TypedEnv { endian: Endian::Little, prefix: LengthPrefix::VarUInt32 };
+    let env = TypedEnv { endian: Endian::Little, prefix: ScribeLengthPrefix::VarUInt32 };
     let ctx = CodecContext::new();
     let value = Value::Union {
         tag: 2,
@@ -590,9 +590,9 @@ fn truncated_golden_throws_truncated() {
     let bytes = vector("G1_Primitives.bin");
     assert!(matches!(
         deserialize(&model, &bytes[..bytes.len() - 1]),
-        Err(ScribeError::Truncated(_))
+        Err(ScribeError::TruncatedInput(_))
     ));
-    assert!(matches!(deserialize(&model, &[]), Err(ScribeError::Truncated(_))));
+    assert!(matches!(deserialize(&model, &[]), Err(ScribeError::TruncatedInput(_))));
 }
 
 #[test]
@@ -608,7 +608,7 @@ fn robustness_truncations_and_corruptions() {
         for len in 0..bytes.len() {
             match deserialize(model, &bytes[..len]) {
                 Ok(_) => {}
-                Err(ScribeError::Format(_)) | Err(ScribeError::Truncated(_)) => {}
+                Err(ScribeError::Format(_)) | Err(ScribeError::TruncatedInput(_)) => {}
                 Err(e) => panic!("{file} truncated@{len}: unexpected {e:?}"),
             }
         }
@@ -617,7 +617,7 @@ fn robustness_truncations_and_corruptions() {
             copy[i] ^= 0xff;
             match deserialize(model, &copy) {
                 Ok(_) => {}
-                Err(ScribeError::Format(_)) | Err(ScribeError::Truncated(_)) => {}
+                Err(ScribeError::Format(_)) | Err(ScribeError::TruncatedInput(_)) => {}
                 Err(e) => panic!("{file} corrupt@{i}: unexpected {e:?}"),
             }
         }
@@ -801,8 +801,8 @@ fn schema_exports() {
     let styled = LayoutTarget::Model(define_model(ModelDef::new("Styled", vec![
         FieldDef::new("Amount", 0, s(ScalarType::Int32).with_format(IntFormat::VarUInt32)),
         FieldDef::new("Label", 1, TypeOptions::string()
-            .with_prefix(LengthPrefix::U16)
-            .with_encoding(streamscribe::TextEncoding::Latin1)),
+            .with_prefix(ScribeLengthPrefix::U16)
+            .with_encoding(streamscribe::ScribeTextEncoding::Latin1)),
     ])).unwrap());
     let styled_cs = to_csharp(&styled);
     assert!(styled_cs.contains("[ScribeField(0, Format = ScribeFormat.VarUInt32)] public int Amount { get; set; }"));
@@ -848,7 +848,7 @@ fn schema_exports() {
 
 struct AddOneConverter;
 
-impl Converter for AddOneConverter {
+impl ScribeConverter for AddOneConverter {
     fn name(&self) -> &str {
         "test-suite/add-one"
     }
@@ -1265,9 +1265,9 @@ fn interactive_pointer_boundaries() {
 
 #[test]
 fn scan_frames_reports() {
-    let opts = FramingOptions::default();
-    let mut both = write_frame(&[1, 2, 3], &opts).unwrap();
-    both.extend(write_frame(&[4], &opts).unwrap());
+    let opts = ScribeFramingOptions::default();
+    let mut both = write_message_frame(&[1, 2, 3], &opts).unwrap();
+    both.extend(write_message_frame(&[4], &opts).unwrap());
     let frames = scan_frames(&both, &opts);
     assert_eq!(frames.len(), 2);
     assert_eq!(frames[0].index, 0);
@@ -1285,15 +1285,15 @@ fn scan_frames_reports() {
     assert!(!cut_payload[0].complete);
     assert_eq!(cut_payload[0].payload_length, 3);
 
-    let one = write_frame(&[9], &opts).unwrap();
+    let one = write_message_frame(&[9], &opts).unwrap();
     let cut_header = scan_frames(&one[..3], &opts);
     assert_eq!(cut_header.len(), 1);
     assert!(!cut_header[0].complete);
     assert_eq!(cut_header[0].payload_length, 0);
     assert!(scan_frames(&[], &opts).is_empty());
 
-    let be_opts = FramingOptions::default()
-        .with_prefix(FrameLengthPrefix::U16)
+    let be_opts = ScribeFramingOptions::default()
+        .with_prefix(ScribeFrameLengthPrefix::U16)
         .with_endian(Endian::Big);
     let be = scan_frames(&[0x00, 0x03, 9, 8, 7], &be_opts);
     assert_eq!(be.len(), 1);

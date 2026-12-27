@@ -10,9 +10,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// IEEE CRC32 of all preceding bytes, stored as uint32 (member endian).
-pub struct Crc32Converter;
+pub struct ScribeCrc32Converter;
 
-impl Converter for Crc32Converter {
+impl ScribeConverter for ScribeCrc32Converter {
     fn name(&self) -> &str {
         "StreamScribe.Serialization.ScribeCrc32Converter"
     }
@@ -35,35 +35,35 @@ impl Converter for Crc32Converter {
 }
 
 /// The shared CRC32 converter instance.
-pub fn crc32_converter() -> Arc<dyn Converter> {
-    Arc::new(Crc32Converter)
+pub fn crc32_converter() -> Arc<dyn ScribeConverter> {
+    Arc::new(ScribeCrc32Converter)
 }
 
 /// The `ScribeLz4Converter` field converter for `bytes` members:
 /// VarUInt32 original length + VarUInt32 compressed length + raw block.
-pub struct Lz4Converter {
+pub struct ScribeLz4Converter {
     /// Maximum accepted original/compressed length.
     pub max_array_length: usize,
 }
 
-impl Lz4Converter {
+impl ScribeLz4Converter {
     /// A converter with the default 1,000,000 cap.
     pub fn new() -> Self {
-        Lz4Converter { max_array_length: DEFAULT_MAX_ARRAY_LENGTH }
+        ScribeLz4Converter { max_array_length: DEFAULT_MAX_ARRAY_LENGTH }
     }
     /// A converter with an explicit cap.
     pub fn with_cap(max_array_length: usize) -> Self {
-        Lz4Converter { max_array_length }
+        ScribeLz4Converter { max_array_length }
     }
 }
 
-impl Default for Lz4Converter {
+impl Default for ScribeLz4Converter {
     fn default() -> Self {
-        Lz4Converter::new()
+        ScribeLz4Converter::new()
     }
 }
 
-impl Converter for Lz4Converter {
+impl ScribeConverter for ScribeLz4Converter {
     fn name(&self) -> &str {
         "StreamScribe.Serialization.ScribeLz4Converter"
     }
@@ -116,12 +116,12 @@ impl Converter for Lz4Converter {
 }
 
 /// The shared LZ4 converter (default cap).
-pub fn lz4_converter() -> Arc<dyn Converter> {
-    Arc::new(Lz4Converter::new())
+pub fn lz4_converter() -> Arc<dyn ScribeConverter> {
+    Arc::new(ScribeLz4Converter::new())
 }
 
 struct RegistryEntry {
-    converter: Arc<dyn Converter>,
+    converter: Arc<dyn ScribeConverter>,
     value_type: Option<String>,
 }
 
@@ -135,7 +135,7 @@ fn registry() -> &'static Mutex<HashMap<String, RegistryEntry>> {
 /// there is no unregister. Registration must happen before first use.
 pub fn register_converter(
     name: impl Into<String>,
-    converter: Arc<dyn Converter>,
+    converter: Arc<dyn ScribeConverter>,
     value_type: Option<String>,
 ) -> Result<()> {
     let name = name.into();
@@ -147,7 +147,7 @@ pub fn register_converter(
     let mut map = registry().lock().unwrap();
     if map.contains_key(&name) {
         return Err(ScribeError::format(format!(
-            "Inline converter '{name}' is already registered. Converter names are process-wide; use a unique name (e.g. with a type prefix)."
+            "Inline converter '{name}' is already registered. ScribeConverter names are process-wide; use a unique name (e.g. with a type prefix)."
         )));
     }
     map.insert(name, RegistryEntry { converter, value_type });
@@ -155,7 +155,7 @@ pub fn register_converter(
 }
 
 /// Resolves a registered named converter (used by the typed codec).
-pub fn resolve_named_converter(name: &str, field_type: Option<&str>, label: &str) -> Result<Arc<dyn Converter>> {
+pub fn resolve_named_converter(name: &str, field_type: Option<&str>, label: &str) -> Result<Arc<dyn ScribeConverter>> {
     let map = registry().lock().unwrap();
     let entry = map.get(name).ok_or_else(|| {
         ScribeError::format(format!(

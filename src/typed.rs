@@ -18,10 +18,10 @@ pub struct TypedEnv {
     /// Effective byte order.
     pub endian: Endian,
     /// Effective length prefix.
-    pub prefix: LengthPrefix,
+    pub prefix: ScribeLengthPrefix,
 }
 
-fn resolve_converter(t: &TypeOptions, field: Option<&FieldDef>, label: &str) -> Result<Option<std::sync::Arc<dyn Converter>>> {
+fn resolve_converter(t: &TypeOptions, field: Option<&FieldDef>, label: &str) -> Result<Option<std::sync::Arc<dyn ScribeConverter>>> {
     if let Some(c) = &t.converter {
         return Ok(Some(c.clone()));
     }
@@ -78,7 +78,7 @@ pub fn write_typed(
                 Value::Null => String::new(),
                 other => format!("{other:?}"),
             };
-            let encoding = t.text_encoding.unwrap_or(TextEncoding::Utf8);
+            let encoding = t.text_encoding.unwrap_or(ScribeTextEncoding::Utf8);
             let payload = text::encode_string(&s, encoding, endian);
             write_framed(writer, &payload, t, env, endian, owner, field, &label)
         }
@@ -206,7 +206,7 @@ pub fn read_typed(
 
     match &t.kind {
         TypeKind::Str => {
-            let encoding = t.text_encoding.unwrap_or(TextEncoding::Utf8);
+            let encoding = t.text_encoding.unwrap_or(ScribeTextEncoding::Utf8);
             if let Some(fixed) = field.and_then(|f| f.ty.fixed_length) {
                 let payload = reader.read_bytes(fixed)?;
                 return Ok(Value::Str(decode_fixed_text(&payload, encoding)));
@@ -287,9 +287,9 @@ fn read_count(
         }
     }
     let prefix = t.length_prefix.unwrap_or(env.prefix);
-    if prefix == LengthPrefix::None {
+    if prefix == ScribeLengthPrefix::None {
         return Err(ScribeError::format(format!(
-            "{label} uses LengthPrefix.None without FixedLength/CountFrom; its length cannot be framed."
+            "{label} uses ScribeLengthPrefix.None without FixedLength/CountFrom; its length cannot be framed."
         )));
     }
     reader.read_length_prefix(prefix, endian)
@@ -297,10 +297,10 @@ fn read_count(
 
 /// Fixed-length string decode: cut at the first NUL byte/code-unit
 /// (mirrors the .NET backend; zero padding is not part of the string).
-pub fn decode_fixed_text(bytes: &[u8], encoding: TextEncoding) -> String {
+pub fn decode_fixed_text(bytes: &[u8], encoding: ScribeTextEncoding) -> String {
     match encoding {
-        TextEncoding::Utf16Le | TextEncoding::Utf16Be => {
-            let endian = if encoding == TextEncoding::Utf16Le {
+        ScribeTextEncoding::Utf16Le | ScribeTextEncoding::Utf16Be => {
+            let endian = if encoding == ScribeTextEncoding::Utf16Le {
                 Endian::Little
             } else {
                 Endian::Big

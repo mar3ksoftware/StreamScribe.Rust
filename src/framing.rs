@@ -1,12 +1,12 @@
 //! Message framing and tagged envelopes (WIRE-SPEC §14): by default 4-byte
 //! little-endian length-prefixed frames (configurable to 1- or 2-byte
 //! prefixes, byte order, and per-frame LZ4 compression via
-//! [`FramingOptions`]), plus strictly-increasing tag+length+payload
+//! [`ScribeFramingOptions`]), plus strictly-increasing tag+length+payload
 //! envelopes for independently versioned fields.
 //!
 //! The Rust API is buffer-oriented: frames are `[length][payload]` byte
-//! strings ([`write_frame`]), read back from a byte slice at an offset
-//! ([`read_frame`]) or scanned ([`scan_frames`]). Model convenience helpers
+//! strings ([`write_message_frame`]), read back from a byte slice at an offset
+//! ([`read_message_frame`]) or scanned ([`scan_frames`]). Model convenience helpers
 //! ([`write_message`]/[`read_message`]) mirror the other ports' frame APIs.
 
 use crate::errors::*;
@@ -18,7 +18,7 @@ use crate::writer::WireWriter;
 
 /// Width of a frame's payload-length prefix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FrameLengthPrefix {
+pub enum ScribeFrameLengthPrefix {
     /// One byte (max payload 255).
     U8,
     /// Two bytes (max payload 65,535).
@@ -28,36 +28,36 @@ pub enum FrameLengthPrefix {
     U32,
 }
 
-impl FrameLengthPrefix {
+impl ScribeFrameLengthPrefix {
     /// Header size in bytes.
     pub fn header_size(&self) -> usize {
         match self {
-            FrameLengthPrefix::U8 => 1,
-            FrameLengthPrefix::U16 => 2,
-            FrameLengthPrefix::U32 => 4,
+            ScribeFrameLengthPrefix::U8 => 1,
+            ScribeFrameLengthPrefix::U16 => 2,
+            ScribeFrameLengthPrefix::U32 => 4,
         }
     }
     /// Maximum payload the prefix can declare.
     pub fn max_payload(&self) -> u64 {
         match self {
-            FrameLengthPrefix::U8 => 0xFF,
-            FrameLengthPrefix::U16 => 0xFFFF,
-            FrameLengthPrefix::U32 => 0xFFFF_FFFF,
+            ScribeFrameLengthPrefix::U8 => 0xFF,
+            ScribeFrameLengthPrefix::U16 => 0xFFFF,
+            ScribeFrameLengthPrefix::U32 => 0xFFFF_FFFF,
         }
     }
     /// Stable config name.
     pub fn as_str(&self) -> &'static str {
         match self {
-            FrameLengthPrefix::U8 => "u8",
-            FrameLengthPrefix::U16 => "u16",
-            FrameLengthPrefix::U32 => "u32",
+            ScribeFrameLengthPrefix::U8 => "u8",
+            ScribeFrameLengthPrefix::U16 => "u16",
+            ScribeFrameLengthPrefix::U32 => "u32",
         }
     }
 }
 
 /// Per-frame payload compression.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FrameCompression {
+pub enum ScribeFrameCompression {
     /// Payloads are written verbatim.
     #[default]
     None,
@@ -69,33 +69,33 @@ pub enum FrameCompression {
 /// Frame length-prefix options. Defaults (`u32`, little, no compression)
 /// produce frames byte-identical to earlier releases.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FramingOptions {
+pub struct ScribeFramingOptions {
     /// Length prefix width.
-    pub length_prefix: FrameLengthPrefix,
+    pub length_prefix: ScribeFrameLengthPrefix,
     /// Byte order for u16/u32 prefixes.
     pub endian: Endian,
     /// Per-frame compression.
-    pub compression: FrameCompression,
+    pub compression: ScribeFrameCompression,
     /// Maximum accepted frame payload length on read (default 1,000,000 is
     /// applied by callers via the reader cap; scan uses this field's value
     /// when set through `with_max_payload`).
     pub max_payload: u64,
 }
 
-impl Default for FramingOptions {
+impl Default for ScribeFramingOptions {
     fn default() -> Self {
-        FramingOptions {
-            length_prefix: FrameLengthPrefix::U32,
+        ScribeFramingOptions {
+            length_prefix: ScribeFrameLengthPrefix::U32,
             endian: Endian::Little,
-            compression: FrameCompression::None,
+            compression: ScribeFrameCompression::None,
             max_payload: DEFAULT_MAX_ARRAY_LENGTH as u64,
         }
     }
 }
 
-impl FramingOptions {
+impl ScribeFramingOptions {
     /// Builder: set the prefix width.
-    pub fn with_prefix(mut self, prefix: FrameLengthPrefix) -> Self {
+    pub fn with_prefix(mut self, prefix: ScribeFrameLengthPrefix) -> Self {
         self.length_prefix = prefix;
         self
     }
@@ -105,7 +105,7 @@ impl FramingOptions {
         self
     }
     /// Builder: set compression.
-    pub fn with_compression(mut self, compression: FrameCompression) -> Self {
+    pub fn with_compression(mut self, compression: ScribeFrameCompression) -> Self {
         self.compression = compression;
         self
     }
@@ -116,7 +116,7 @@ impl FramingOptions {
     }
 }
 
-/// Wraps a frame payload for LZ4 compression framing (see [`FrameCompression::Lz4`]).
+/// Wraps a frame payload for LZ4 compression framing (see [`ScribeFrameCompression::Lz4`]).
 pub fn compress_frame_payload(payload: &[u8], max_length: usize) -> Result<Vec<u8>> {
     if payload.len() > max_length {
         return Err(ScribeError::format(format!(
@@ -165,11 +165,11 @@ pub fn decompress_frame_payload(payload: &[u8], max_length: usize) -> Result<Vec
     lz4::decode_lz4_block(&compressed, original_length, max_length)
 }
 
-fn check_frame_payload_length(length: usize, options: &FramingOptions) -> Result<()> {
+fn check_frame_payload_length(length: usize, options: &ScribeFramingOptions) -> Result<()> {
     let max = options.length_prefix.max_payload();
     if length as u64 > max {
         return Err(ScribeError::format(format!(
-            "Frame payload is {length} bytes, which exceeds the maximum of {max} bytes for a {} length prefix. Use a wider lengthPrefix (FramingOptions).",
+            "Frame payload is {length} bytes, which exceeds the maximum of {max} bytes for a {} length prefix. Use a wider lengthPrefix (ScribeFramingOptions).",
             options.length_prefix.as_str()
         )));
     }
@@ -177,20 +177,20 @@ fn check_frame_payload_length(length: usize, options: &FramingOptions) -> Result
 }
 
 /// Wraps `payload` as one frame (prefix + possibly-compressed payload).
-pub fn write_frame(payload: &[u8], options: &FramingOptions) -> Result<Vec<u8>> {
+pub fn write_message_frame(payload: &[u8], options: &ScribeFramingOptions) -> Result<Vec<u8>> {
     let framed_payload: Vec<u8> = match options.compression {
-        FrameCompression::None => payload.to_vec(),
-        FrameCompression::Lz4 => compress_frame_payload(payload, DEFAULT_MAX_ARRAY_LENGTH)?,
+        ScribeFrameCompression::None => payload.to_vec(),
+        ScribeFrameCompression::Lz4 => compress_frame_payload(payload, DEFAULT_MAX_ARRAY_LENGTH)?,
     };
     check_frame_payload_length(framed_payload.len(), options)?;
     let mut out = Vec::with_capacity(options.length_prefix.header_size() + framed_payload.len());
     match options.length_prefix {
-        FrameLengthPrefix::U8 => out.push(framed_payload.len() as u8),
-        FrameLengthPrefix::U16 => match options.endian {
+        ScribeFrameLengthPrefix::U8 => out.push(framed_payload.len() as u8),
+        ScribeFrameLengthPrefix::U16 => match options.endian {
             Endian::Little => out.extend_from_slice(&(framed_payload.len() as u16).to_le_bytes()),
             Endian::Big => out.extend_from_slice(&(framed_payload.len() as u16).to_be_bytes()),
         },
-        FrameLengthPrefix::U32 => match options.endian {
+        ScribeFrameLengthPrefix::U32 => match options.endian {
             Endian::Little => out.extend_from_slice(&(framed_payload.len() as u32).to_le_bytes()),
             Endian::Big => out.extend_from_slice(&(framed_payload.len() as u32).to_be_bytes()),
         },
@@ -200,35 +200,35 @@ pub fn write_frame(payload: &[u8], options: &FramingOptions) -> Result<Vec<u8>> 
 }
 
 /// Serializes `row` under `model` and wraps it as one frame.
-pub fn write_message(model: &ModelDef, row: &Row, options: &FramingOptions) -> Result<Vec<u8>> {
+pub fn write_message(model: &ModelDef, row: &Row, options: &ScribeFramingOptions) -> Result<Vec<u8>> {
     let payload = serialize_with_options(model, row, ScribeOptions::default())?;
-    write_frame(&payload, options)
+    write_message_frame(&payload, options)
 }
 
 /// Reads one frame from `bytes` at `offset`.
 /// Returns `(payload, next_offset)`; payload is decompressed when the
 /// options request LZ4. Clean end-of-input at `offset == bytes.len()` is
 /// reported as a truncated error (callers scanning use [`scan_frames`]).
-pub fn read_frame(bytes: &[u8], offset: usize, options: &FramingOptions) -> Result<(Vec<u8>, usize)> {
+pub fn read_message_frame(bytes: &[u8], offset: usize, options: &ScribeFramingOptions) -> Result<(Vec<u8>, usize)> {
     let header = options.length_prefix.header_size();
     if offset + header > bytes.len() {
-        return Err(ScribeError::Truncated(format!(
+        return Err(ScribeError::TruncatedInput(format!(
             "Cannot read {header} bytes at position {offset} (got {}).",
             bytes.len().saturating_sub(offset)
         )));
     }
     let declared: u64 = match (options.length_prefix, options.endian) {
-        (FrameLengthPrefix::U8, _) => bytes[offset] as u64,
-        (FrameLengthPrefix::U16, Endian::Little) => {
+        (ScribeFrameLengthPrefix::U8, _) => bytes[offset] as u64,
+        (ScribeFrameLengthPrefix::U16, Endian::Little) => {
             u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as u64
         }
-        (FrameLengthPrefix::U16, Endian::Big) => {
+        (ScribeFrameLengthPrefix::U16, Endian::Big) => {
             u16::from_be_bytes([bytes[offset], bytes[offset + 1]]) as u64
         }
-        (FrameLengthPrefix::U32, Endian::Little) => {
+        (ScribeFrameLengthPrefix::U32, Endian::Little) => {
             u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]) as u64
         }
-        (FrameLengthPrefix::U32, Endian::Big) => {
+        (ScribeFrameLengthPrefix::U32, Endian::Big) => {
             u32::from_be_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]) as u64
         }
     };
@@ -241,28 +241,28 @@ pub fn read_frame(bytes: &[u8], offset: usize, options: &FramingOptions) -> Resu
     let start = offset + header;
     let end = start + declared as usize;
     if end > bytes.len() {
-        return Err(ScribeError::Truncated(format!(
+        return Err(ScribeError::TruncatedInput(format!(
             "Cannot read {declared} bytes at position {start} (got {}).",
             bytes.len() - start
         )));
     }
     let raw = &bytes[start..end];
     let payload = match options.compression {
-        FrameCompression::None => raw.to_vec(),
-        FrameCompression::Lz4 => decompress_frame_payload(raw, DEFAULT_MAX_ARRAY_LENGTH)?,
+        ScribeFrameCompression::None => raw.to_vec(),
+        ScribeFrameCompression::Lz4 => decompress_frame_payload(raw, DEFAULT_MAX_ARRAY_LENGTH)?,
     };
     Ok((payload, end))
 }
 
 /// Deserializes the first frame in `bytes` under `model`.
-pub fn read_message(model: &ModelDef, bytes: &[u8], options: &FramingOptions) -> Result<Row> {
-    let (payload, _next) = read_frame(bytes, 0, options)?;
+pub fn read_message(model: &ModelDef, bytes: &[u8], options: &ScribeFramingOptions) -> Result<Row> {
+    let (payload, _next) = read_message_frame(bytes, 0, options)?;
     deserialize_with_options(model, &payload, ScribeOptions::default())
 }
 
 /// Information about one scanned frame ([`scan_frames`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FrameInfo {
+pub struct ScribeFrameInfo {
     /// Zero-based frame index.
     pub index: usize,
     /// Byte offset of the frame header.
@@ -280,7 +280,7 @@ pub struct FrameInfo {
 
 /// Scans a buffer of concatenated frames without throwing on a truncated
 /// final frame (it is reported with `complete = false`).
-pub fn scan_frames(bytes: &[u8], options: &FramingOptions) -> Vec<FrameInfo> {
+pub fn scan_frames(bytes: &[u8], options: &ScribeFramingOptions) -> Vec<ScribeFrameInfo> {
     let mut frames = Vec::new();
     let mut offset = 0usize;
     let header = options.length_prefix.header_size();
@@ -290,7 +290,7 @@ pub fn scan_frames(bytes: &[u8], options: &FramingOptions) -> Vec<FrameInfo> {
             break;
         }
         if offset + header > bytes.len() {
-            frames.push(FrameInfo {
+            frames.push(ScribeFrameInfo {
                 index,
                 offset,
                 payload_length: 0,
@@ -301,23 +301,23 @@ pub fn scan_frames(bytes: &[u8], options: &FramingOptions) -> Vec<FrameInfo> {
             break;
         }
         let declared: usize = match (options.length_prefix, options.endian) {
-            (FrameLengthPrefix::U8, _) => bytes[offset] as usize,
-            (FrameLengthPrefix::U16, Endian::Little) => {
+            (ScribeFrameLengthPrefix::U8, _) => bytes[offset] as usize,
+            (ScribeFrameLengthPrefix::U16, Endian::Little) => {
                 u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as usize
             }
-            (FrameLengthPrefix::U16, Endian::Big) => {
+            (ScribeFrameLengthPrefix::U16, Endian::Big) => {
                 u16::from_be_bytes([bytes[offset], bytes[offset + 1]]) as usize
             }
-            (FrameLengthPrefix::U32, Endian::Little) => {
+            (ScribeFrameLengthPrefix::U32, Endian::Little) => {
                 u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]) as usize
             }
-            (FrameLengthPrefix::U32, Endian::Big) => {
+            (ScribeFrameLengthPrefix::U32, Endian::Big) => {
                 u32::from_be_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]]) as usize
             }
         };
         let payload_offset = offset + header;
         let complete = payload_offset + declared <= bytes.len();
-        frames.push(FrameInfo {
+        frames.push(ScribeFrameInfo {
             index,
             offset,
             payload_length: declared,
@@ -351,7 +351,7 @@ pub struct TaggedOptions {
 
 /// One preserved tagged field (unknown-field preservation API).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TaggedField {
+pub struct ScribeTaggedField {
     /// The field tag.
     pub tag: u32,
     /// The raw field payload.
@@ -404,7 +404,7 @@ pub fn write_tagged_with_options(fields: &[(u32, &[u8])], options: &TaggedOption
 
 /// Reads all fields of a tagged envelope in wire order, validating strictly
 /// increasing tags, reserved tag 0, and the length cap.
-pub fn read_all_fields(bytes: &[u8], options: &TaggedOptions) -> Result<Vec<TaggedField>> {
+pub fn read_all_fields(bytes: &[u8], options: &TaggedOptions) -> Result<Vec<ScribeTaggedField>> {
     let cap = if options.max_message_length == 0 { DEFAULT_MAX_ARRAY_LENGTH } else { options.max_message_length };
     if bytes.len() > cap {
         return Err(ScribeError::format(format!(
@@ -432,7 +432,7 @@ pub fn read_all_fields(bytes: &[u8], options: &TaggedOptions) -> Result<Vec<Tagg
             }
         }
         let payload = reader.read_bytes(len)?;
-        fields.push(TaggedField { tag, payload });
+        fields.push(ScribeTaggedField { tag, payload });
         prev = Some(tag);
     }
     Ok(fields)
@@ -440,14 +440,14 @@ pub fn read_all_fields(bytes: &[u8], options: &TaggedOptions) -> Result<Vec<Tagg
 
 /// Writes preserved fields back (unknown-field preservation round-trip).
 /// Fields are written in the order given and must be strictly increasing.
-pub fn write_all_fields(fields: &[TaggedField], options: &TaggedOptions) -> Result<Vec<u8>> {
+pub fn write_all_fields(fields: &[ScribeTaggedField], options: &TaggedOptions) -> Result<Vec<u8>> {
     let pairs: Vec<(u32, &[u8])> = fields.iter().map(|f| (f.tag, f.payload.as_slice())).collect();
     tagged_writer(&pairs, &options.reserved_tags, false, "envelope")
 }
 
 /// Information about one scanned tagged field ([`scan_tagged_fields`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TaggedFieldInfo {
+pub struct ScribeTaggedFieldInfo {
     /// The field tag.
     pub tag: u32,
     /// Byte offset of the field header.
@@ -462,7 +462,7 @@ pub struct TaggedFieldInfo {
 
 /// Scans a tagged envelope without throwing; truncated/out-of-order fields
 /// are flagged `complete = false`.
-pub fn scan_tagged_fields(bytes: &[u8]) -> Vec<TaggedFieldInfo> {
+pub fn scan_tagged_fields(bytes: &[u8]) -> Vec<ScribeTaggedFieldInfo> {
     let mut fields = Vec::new();
     let mut offset = 0usize;
     let mut prev: Option<u32> = None;
@@ -472,7 +472,7 @@ pub fn scan_tagged_fields(bytes: &[u8]) -> Vec<TaggedFieldInfo> {
         let payload_offset = offset + 8;
         let in_order = prev.map(|p| tag > p).unwrap_or(true);
         let complete = in_order && tag != 0 && payload_offset + len <= bytes.len();
-        fields.push(TaggedFieldInfo {
+        fields.push(ScribeTaggedFieldInfo {
             tag,
             offset,
             payload_length: len,
@@ -487,7 +487,7 @@ pub fn scan_tagged_fields(bytes: &[u8]) -> Vec<TaggedFieldInfo> {
     }
     if offset < bytes.len() && (fields.is_empty() || fields.last().map(|f| f.complete).unwrap_or(false)) {
         // Trailing partial header.
-        fields.push(TaggedFieldInfo {
+        fields.push(ScribeTaggedFieldInfo {
             tag: 0,
             offset,
             payload_length: 0,

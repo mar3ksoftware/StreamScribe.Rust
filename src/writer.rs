@@ -8,7 +8,7 @@ use crate::errors::*;
 use crate::float16;
 use crate::guid::ScribeGuid;
 use crate::text;
-use crate::types::{Endian, LengthPrefix, TextEncoding};
+use crate::types::{Endian, ScribeLengthPrefix, ScribeTextEncoding};
 
 /// An append-only byte sink.
 #[derive(Debug, Default)]
@@ -233,10 +233,10 @@ impl WireWriter {
     }
 
     /// Writes a length prefix for `len` in the given framing/endian.
-    pub fn write_length_prefix(&mut self, len: usize, prefix: LengthPrefix, e: Endian) -> Result<()> {
+    pub fn write_length_prefix(&mut self, len: usize, prefix: ScribeLengthPrefix, e: Endian) -> Result<()> {
         match prefix {
-            LengthPrefix::VarUInt32 => self.write_var_uint32(len as u32),
-            LengthPrefix::U8 => {
+            ScribeLengthPrefix::VarUInt32 => self.write_var_uint32(len as u32),
+            ScribeLengthPrefix::U8 => {
                 if len > u8::MAX as usize {
                     return Err(ScribeError::format(format!(
                         "Length {len} exceeds the maximum of 255 for a U8 length prefix."
@@ -244,7 +244,7 @@ impl WireWriter {
                 }
                 self.buf.push(len as u8);
             }
-            LengthPrefix::U16 => {
+            ScribeLengthPrefix::U16 => {
                 if len > u16::MAX as usize {
                     return Err(ScribeError::format(format!(
                         "Length {len} exceeds the maximum of 65535 for a U16 length prefix."
@@ -252,8 +252,8 @@ impl WireWriter {
                 }
                 self.push_u16(len as u16, e);
             }
-            LengthPrefix::U32 => self.push_u32(len as u32, e),
-            LengthPrefix::None => {}
+            ScribeLengthPrefix::U32 => self.push_u32(len as u32, e),
+            ScribeLengthPrefix::None => {}
         }
         Ok(())
     }
@@ -290,7 +290,7 @@ impl WireWriter {
     }
 
     /// Encodes and writes a prefixed string.
-    pub fn write_string(&mut self, s: &str, encoding: TextEncoding, prefix: LengthPrefix, e: Endian) -> Result<()> {
+    pub fn write_string(&mut self, s: &str, encoding: ScribeTextEncoding, prefix: ScribeLengthPrefix, e: Endian) -> Result<()> {
         let payload = text::encode_string(s, encoding, e);
         self.write_length_prefix(payload.len(), prefix, e)?;
         self.buf.extend_from_slice(&payload);
@@ -298,7 +298,7 @@ impl WireWriter {
     }
 
     /// Writes a prefixed byte blob.
-    pub fn write_blob(&mut self, bytes: &[u8], prefix: LengthPrefix, e: Endian) -> Result<()> {
+    pub fn write_blob(&mut self, bytes: &[u8], prefix: ScribeLengthPrefix, e: Endian) -> Result<()> {
         self.write_length_prefix(bytes.len(), prefix, e)?;
         self.buf.extend_from_slice(bytes);
         Ok(())

@@ -302,7 +302,7 @@ const MAX_INSPECT_PREVIEW_CHARS: usize = 48;
 
 /// One structured row of an inspect walk.
 #[derive(Debug, Clone, PartialEq)]
-pub struct InspectEntry {
+pub struct ScribeInspectEntry {
     /// Byte offset where this entry starts, or -1 for markers.
     pub offset: i64,
     /// End offset (exclusive), or -1 for markers.
@@ -353,23 +353,23 @@ fn format_name_of(format: IntFormat) -> &'static str {
     }
 }
 
-fn prefix_name(prefix: LengthPrefix) -> &'static str {
+fn prefix_name(prefix: ScribeLengthPrefix) -> &'static str {
     match prefix {
-        LengthPrefix::VarUInt32 => "VarUInt32",
-        LengthPrefix::U8 => "U8",
-        LengthPrefix::U16 => "U16",
-        LengthPrefix::U32 => "U32",
-        LengthPrefix::None => "None",
+        ScribeLengthPrefix::VarUInt32 => "VarUInt32",
+        ScribeLengthPrefix::U8 => "U8",
+        ScribeLengthPrefix::U16 => "U16",
+        ScribeLengthPrefix::U32 => "U32",
+        ScribeLengthPrefix::None => "None",
     }
 }
 
-fn encoding_name_of(encoding: TextEncoding) -> &'static str {
+fn encoding_name_of(encoding: ScribeTextEncoding) -> &'static str {
     match encoding {
-        TextEncoding::Utf8 => "Utf8",
-        TextEncoding::Ascii => "Ascii",
-        TextEncoding::Latin1 => "Latin1",
-        TextEncoding::Utf16Le => "Utf16",
-        TextEncoding::Utf16Be => "Utf16BE",
+        ScribeTextEncoding::Utf8 => "Utf8",
+        ScribeTextEncoding::Ascii => "Ascii",
+        ScribeTextEncoding::Latin1 => "Latin1",
+        ScribeTextEncoding::Utf16Le => "Utf16",
+        ScribeTextEncoding::Utf16Be => "Utf16BE",
     }
 }
 
@@ -474,7 +474,7 @@ struct InspectWalk<'a> {
     data: &'a [u8],
     options: ScribeOptions,
     output: String,
-    entries: Vec<InspectEntry>,
+    entries: Vec<ScribeInspectEntry>,
     lines: usize,
     capped: bool,
 }
@@ -501,7 +501,7 @@ impl<'a> InspectWalk<'a> {
     fn cap(&mut self) {
         self.capped = true;
         self.output.push_str("<... truncated: too many entries>\n");
-        self.entries.push(InspectEntry {
+        self.entries.push(ScribeInspectEntry {
             offset: -1,
             end_offset: -1,
             path: String::new(),
@@ -520,7 +520,7 @@ impl<'a> InspectWalk<'a> {
             return;
         }
         self.lines += 1;
-        self.entries.push(InspectEntry {
+        self.entries.push(ScribeInspectEntry {
             offset: start as i64,
             end_offset: end as i64,
             path: path.to_string(),
@@ -549,7 +549,7 @@ impl<'a> InspectWalk<'a> {
             return;
         }
         self.lines += 1;
-        self.entries.push(InspectEntry {
+        self.entries.push(ScribeInspectEntry {
             offset: -1,
             end_offset: -1,
             path: path.to_string(),
@@ -734,7 +734,7 @@ impl<'a> InspectWalk<'a> {
         match &field.ty.kind {
             TypeKind::Str => {
                 let start = self.reader.position();
-                let encoding = field.ty.text_encoding.unwrap_or(TextEncoding::Utf8);
+                let encoding = field.ty.text_encoding.unwrap_or(ScribeTextEncoding::Utf8);
                 let text = if let Some(fixed) = field.ty.fixed_length {
                     let payload = self.reader.read_bytes(fixed)?;
                     decode_fixed_text(&payload, encoding)
@@ -867,7 +867,7 @@ impl<'a> InspectWalk<'a> {
             }
             TypeKind::Str => {
                 let start = self.reader.position();
-                let encoding = element.text_encoding.unwrap_or(TextEncoding::Utf8);
+                let encoding = element.text_encoding.unwrap_or(ScribeTextEncoding::Utf8);
                 let prefix = resolve_prefix(&field.ty, model);
                 let count = self.reader.read_length_prefix(prefix, endian)?;
                 let payload = self.reader.read_bytes(count)?;
@@ -1035,7 +1035,7 @@ fn type_name_of_field(field: &FieldDef) -> Option<&'static str> {
     }
 }
 
-fn inspect_core(target: &LayoutTarget, bytes: &[u8], options: ScribeOptions) -> Result<(String, Vec<InspectEntry>)> {
+fn inspect_core(target: &LayoutTarget, bytes: &[u8], options: ScribeOptions) -> Result<(String, Vec<ScribeInspectEntry>)> {
     let mut reader = WireReader::with_cap(bytes, options.max_array_length);
     let label = target.name().to_string();
     let mut walk = InspectWalk {
@@ -1056,7 +1056,7 @@ fn inspect_core(target: &LayoutTarget, bytes: &[u8], options: ScribeOptions) -> 
                 return Err(e);
             }
             match &e {
-                ScribeError::Truncated(_) => {
+                ScribeError::TruncatedInput(_) => {
                     walk.marker(&label, &format!("truncated: {msg}"));
                     incomplete = true;
                 }
@@ -1091,13 +1091,13 @@ pub fn inspect_with_options(target: &LayoutTarget, bytes: &[u8], options: Scribe
     Ok(inspect_core(target, bytes, options)?.0)
 }
 
-/// The structured equivalent of [`inspect`]: one [`InspectEntry`] per
+/// The structured equivalent of [`inspect`]: one [`ScribeInspectEntry`] per
 /// member, in stream order, with markers for absent/truncated data.
-pub fn inspect_entries(target: &LayoutTarget, bytes: &[u8]) -> Result<Vec<InspectEntry>> {
+pub fn inspect_entries(target: &LayoutTarget, bytes: &[u8]) -> Result<Vec<ScribeInspectEntry>> {
     Ok(inspect_core(target, bytes, ScribeOptions::default())?.1)
 }
 
 /// [`inspect_entries`] with explicit caps.
-pub fn inspect_entries_with_options(target: &LayoutTarget, bytes: &[u8], options: ScribeOptions) -> Result<Vec<InspectEntry>> {
+pub fn inspect_entries_with_options(target: &LayoutTarget, bytes: &[u8], options: ScribeOptions) -> Result<Vec<ScribeInspectEntry>> {
     Ok(inspect_core(target, bytes, options)?.1)
 }

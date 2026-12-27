@@ -29,7 +29,7 @@ use std::sync::Arc;
 /// A parsed IDL document: model, enum and union definitions in source order
 /// per kind.
 #[derive(Debug, Clone, Default)]
-pub struct IdlDocument {
+pub struct ScribeIdlDocument {
     /// Model definitions.
     pub models: Vec<Arc<ModelDef>>,
     /// Enum definitions (each carries its declared name).
@@ -266,7 +266,7 @@ fn is_idl_integral(name: &str) -> bool {
 }
 
 /// Parses IDL text into model/enum/union definitions.
-pub fn parse_idl(text: &str) -> Result<IdlDocument> {
+pub fn parse_idl(text: &str) -> Result<ScribeIdlDocument> {
     let tokens = tokenize_idl(text)?;
     let mut p = Parser { tokens, pos: 0 };
     let mut raw_models: Vec<RawModel> = Vec::new();
@@ -597,11 +597,11 @@ pub fn parse_idl(text: &str) -> Result<IdlDocument> {
                     }
                     "prefix" => {
                         let pfx = match opt_value.to_lowercase().as_str() {
-                            "varuint32" => LengthPrefix::VarUInt32,
-                            "u8" => LengthPrefix::U8,
-                            "u16" => LengthPrefix::U16,
-                            "u32" => LengthPrefix::U32,
-                            "none" => LengthPrefix::None,
+                            "varuint32" => ScribeLengthPrefix::VarUInt32,
+                            "u8" => ScribeLengthPrefix::U8,
+                            "u16" => ScribeLengthPrefix::U16,
+                            "u32" => ScribeLengthPrefix::U32,
+                            "none" => ScribeLengthPrefix::None,
                             _ => {
                                 return Err(idl_fail(field.line, &format!("unknown prefix '{opt_value}' on member '{}'.", field.name)))
                             }
@@ -611,14 +611,14 @@ pub fn parse_idl(text: &str) -> Result<IdlDocument> {
                     "encoding" => {
                         let key = opt_value.to_lowercase().replace('-', "");
                         let enc = match key.as_str() {
-                            "utf8" => TextEncoding::Utf8,
-                            "ascii" => TextEncoding::Ascii,
-                            "latin1" => TextEncoding::Latin1,
+                            "utf8" => ScribeTextEncoding::Utf8,
+                            "ascii" => ScribeTextEncoding::Ascii,
+                            "latin1" => ScribeTextEncoding::Latin1,
                             "utf16" => {
                                 if def.ty.endian == Some(Endian::Big) {
-                                    TextEncoding::Utf16Be
+                                    ScribeTextEncoding::Utf16Be
                                 } else {
-                                    TextEncoding::Utf16Le
+                                    ScribeTextEncoding::Utf16Le
                                 }
                             }
                             _ => {
@@ -719,5 +719,5 @@ pub fn parse_idl(text: &str) -> Result<IdlDocument> {
 
     let models: Vec<Arc<ModelDef>> = raw_models.iter().map(|m| model_gen[&m.name].clone()).collect();
     let unions: Vec<Arc<UnionDef>> = raw_unions.iter().map(|u| union_gen[&u.name].clone()).collect();
-    Ok(IdlDocument { models, enums, unions })
+    Ok(ScribeIdlDocument { models, enums, unions })
 }

@@ -29,8 +29,8 @@
 //! assert_eq!(row_get(&back, "Id"), Some(&Value::Int(42)));
 //! ```
 
-/// Version of this crate (lockstep with the StreamScribe family).
-pub const VERSION: &str = "3.3.0";
+/// Version of this crate (wire-format lockstep with the StreamScribe family).
+pub const VERSION: &str = "3.3.1";
 
 pub mod bitfields;
 pub mod bitpack;
@@ -41,6 +41,7 @@ pub mod converters;
 pub mod crc32;
 pub mod debug;
 pub mod decimal;
+pub mod derived;
 pub mod errors;
 pub mod float16;
 pub mod framing;
@@ -54,6 +55,8 @@ pub mod pointer;
 pub mod primitives;
 pub mod reader;
 pub mod schema;
+#[cfg(feature = "serde")]
+pub mod serde_bridge;
 pub mod stream;
 pub mod text;
 pub mod times;
@@ -66,9 +69,15 @@ pub mod writer;
 // Convenient re-exports of the most-used items.
 pub use errors::{Result, ScribeError, DEFAULT_MAX_ARRAY_LENGTH, DEFAULT_MAX_DEPTH};
 pub use types::{
-    CodecContext, CollectionKind, Converter, ConverterContext, Endian, EnumDef, FieldDef,
-    IntFormat, LengthPrefix, ModelDef, Row, ScalarType, ScribeDecimal, ScribeOptions, TextEncoding,
+    CodecContext, CollectionKind, ScribeConverter, ConverterContext, Endian, EnumDef, FieldDef,
+    IntFormat, ScribeLengthPrefix, ModelDef, Row, ScalarType, ScribeDecimal, ScribeOptions, ScribeTextEncoding,
     row, row_get,
     TypeKind, TypeOptions, UnionDef, Value,
 };
 pub use decimal::ScribeDecimal as DecimalValue;
+pub use derived::ScribeModel;
+pub use derived::ScribeTransparent;
+#[cfg(feature = "derive")]
+pub use streamscribe_derive::ScribeModel;
+#[cfg(feature = "serde")]
+pub use serde_bridge::{ScribeModelRef, ScribeModelValue};

@@ -87,7 +87,7 @@ fn append_type_schema(t: &TypeOptions) -> String {
 }
 
 fn member_schema(field: &FieldDef) -> String {
-    // Converter members are Primitive-kind in .NET: schema follows the
+    // ScribeConverter members are Primitive-kind in .NET: schema follows the
     // member type (the converter is stripped for schema purposes).
     append_type_schema(&field.ty)
 }
@@ -922,21 +922,21 @@ fn csharp_field_attr(field: &FieldDef) -> String {
     }
     if let Some(prefix) = field.ty.length_prefix {
         let name = match prefix {
-            LengthPrefix::None => "None",
-            LengthPrefix::U8 => "U8",
-            LengthPrefix::U16 => "U16",
-            LengthPrefix::U32 => "U32",
-            LengthPrefix::VarUInt32 => "VarUInt32",
+            ScribeLengthPrefix::None => "None",
+            ScribeLengthPrefix::U8 => "U8",
+            ScribeLengthPrefix::U16 => "U16",
+            ScribeLengthPrefix::U32 => "U32",
+            ScribeLengthPrefix::VarUInt32 => "VarUInt32",
         };
         parts.push(format!("LengthPrefix = ScribeLengthPrefix.{name}"));
     }
     if let Some(encoding) = field.ty.text_encoding {
         let name = match encoding {
-            TextEncoding::Ascii => Some("Ascii"),
-            TextEncoding::Latin1 => Some("Latin1"),
-            TextEncoding::Utf16Le => Some("Utf16"),
-            TextEncoding::Utf16Be => Some("Utf16BE"),
-            TextEncoding::Utf8 => None,
+            ScribeTextEncoding::Ascii => Some("Ascii"),
+            ScribeTextEncoding::Latin1 => Some("Latin1"),
+            ScribeTextEncoding::Utf16Le => Some("Utf16"),
+            ScribeTextEncoding::Utf16Be => Some("Utf16BE"),
+            ScribeTextEncoding::Utf8 => None,
         };
         if let Some(n) = name {
             parts.push(format!("TextEncoding = ScribeTextEncoding.{n}"));
@@ -1192,7 +1192,7 @@ fn ts_model_field_parts(field: &FieldDef) -> Vec<String> {
         parts.push(format!("lengthPrefix: '{}'", p.as_str()));
     }
     if let Some(enc) = field.ty.text_encoding {
-        if enc != TextEncoding::Utf8 {
+        if enc != ScribeTextEncoding::Utf8 {
             parts.push(format!("textEncoding: '{}'", enc.as_str()));
         }
     }
@@ -1353,7 +1353,7 @@ fn py_model_field_options(field: &FieldDef) -> Vec<String> {
         options.push(format!("length_prefix = \"{}\"", p.as_str()));
     }
     if let Some(enc) = field.ty.text_encoding {
-        if enc != TextEncoding::Utf8 {
+        if enc != ScribeTextEncoding::Utf8 {
             options.push(format!("text_encoding = \"{}\"", enc.as_str()));
         }
     }
@@ -1521,7 +1521,7 @@ fn go_model_tag(field: &FieldDef) -> String {
         tokens.push(format!("prefix={}", prefix.as_str()));
     }
     if let Some(enc) = field.ty.text_encoding {
-        if enc != TextEncoding::Utf8 {
+        if enc != ScribeTextEncoding::Utf8 {
             tokens.push(format!("encoding={}", enc.as_str()));
         }
     }
