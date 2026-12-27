@@ -16,5 +16,33 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
       - run: cargo test --features derive,serde
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo clippy --all-targets --features derive,serde -- -D warnings
+      - name: Clippy
+        shell: bash
+        run: |
+          set +e
+          cargo clippy --all-targets -- -D warnings 2>&1 | tee clippy-output.log
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ "$code" -ne 0 ]; then
+            echo "::group::Clippy findings"
+            head -n 300 clippy-output.log || true
+            echo "::endgroup::"
+            grep -E "^(error|warning)" clippy-output.log | head -n 50 | while IFS= read -r line; do echo "::error::$line"; done || true
+            grep -E "^[[:space:]]+-->" clippy-output.log | head -n 50 | while IFS= read -r line; do echo "::error::$line"; done || true
+          fi
+          exit "$code"
+      - name: Clippy (derive,serde)
+        shell: bash
+        run: |
+          set +e
+          cargo clippy --all-targets --features derive,serde -- -D warnings 2>&1 | tee clippy-output.log
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ "$code" -ne 0 ]; then
+            echo "::group::Clippy findings"
+            head -n 300 clippy-output.log || true
+            echo "::endgroup::"
+            grep -E "^(error|warning)" clippy-output.log | head -n 50 | while IFS= read -r line; do echo "::error::$line"; done || true
+            grep -E "^[[:space:]]+-->" clippy-output.log | head -n 50 | while IFS= read -r line; do echo "::error::$line"; done || true
+          fi
+          exit "$code"
