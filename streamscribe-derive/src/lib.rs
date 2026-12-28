@@ -322,6 +322,8 @@ fn scalar_variant_token(name: &str) -> Option<TokenStream2> {
 
 // ------------------------------------------------------------- conversion
 
+// Type payloads are boxed: syn::Type is large, and keeping Conv small
+// avoids clippy::large_enum_variant (compile-time only; no runtime cost).
 #[derive(Clone)]
 enum Conv {
     Bool,
@@ -338,15 +340,15 @@ enum Conv {
     DateTimeOffset,
     DateTimeTicks,
     TimeSpanTicks,
-    Model(Type),
-    Enum(Type),
-    Union(Type),
-    Transparent(Type),
+    Model(Box<Type>),
+    Enum(Box<Type>),
+    Union(Box<Type>),
+    Transparent(Box<Type>),
     CowStr,
     CowBytes,
-    Array(Box<Conv>, Type),
-    FixedArray(Box<Conv>, Type, Type, usize),
-    Optional(Box<Conv>, Type),
+    Array(Box<Conv>, Box<Type>),
+    FixedArray(Box<Conv>, Box<Type>, Box<Type>, usize),
+    Optional(Box<Conv>, Box<Type>),
     Custom(Box<Conv>),
 }
 
@@ -469,14 +471,14 @@ fn classify(
                     let sfx = scalar_suffix(fattrs, span, false)?;
                     quote!(::streamscribe::TypeOptions::enum_def(<#ty>::scribe_enum_def()) #sfx)
                 },
-                Conv::Enum(ty.clone()),
+                Conv::Enum(Box::new(ty.clone())),
             )),
             "array" => {
                 let elem_ty = array_element_type(ty)?;
                 let (eo, ec) = classify(&elem_ty, None, fattrs)?;
                 Ok((
                     quote!(::streamscribe::TypeOptions::array(#eo)),
-                    Conv::Array(Box::new(ec), elem_ty),
+                    Conv::Array(Box::new(ec), Box::new(elem_ty)),
                 ))
             }
             "string" => {
@@ -489,7 +491,7 @@ fn classify(
             }
             "model" => Ok((
                 quote!(::streamscribe::TypeOptions::model(<#ty as ::streamscribe::ScribeModel>::model_def())),
-                Conv::Model(ty.clone()),
+                Conv::Model(Box::new(ty.clone())),
             )),
             "custom" => {
                 let (o, c) = classify(ty, None, fattrs)?;
@@ -497,7 +499,7 @@ fn classify(
             }
             "union" => Ok((
                 quote!(::streamscribe::TypeOptions::union(<#ty>::scribe_union_def())),
-                Conv::Union(ty.clone()),
+                Conv::Union(Box::new(ty.clone())),
             )),
             other => match scalar_variant_token(other) {
                 Some(variant) => {
@@ -522,7 +524,7 @@ fn classify(
         let (eo, ec) = classify(&arr.elem, None, fattrs)?;
         return Ok((
             quote!(::streamscribe::TypeOptions::array(#eo).with_fixed_length(#n)),
-            Conv::FixedArray(Box::new(ec), (*arr.elem).clone(), ty.clone(), n),
+            Conv::FixedArray(Box::new(ec), Box::new((*arr.elem).clone()), Box::new(ty.clone()), n),
         ));
     }
     if let Type::Slice(_) = ty {
@@ -584,13 +586,13 @@ fn classify(
             let (eo, ec) = classify(&elem_ty, None, fattrs)?;
             Ok((
                 quote!(::streamscribe::TypeOptions::array(#eo)),
-                Conv::Array(Box::new(ec), elem_ty),
+                Conv::Array(Box::new(ec), Box::new(elem_ty)),
             ))
         }
         "Option" if args.len() == 1 => {
             let elem_ty = generic_arg_type(&args, span)?;
             let (eo, ec) = classify(&elem_ty, None, fattrs)?;
-            Ok((eo, Conv::Optional(Box::new(ec), elem_ty)))
+            Ok((eo, Conv::Optional(Box::new(ec), Box::new(elem_ty))))
         }
         "Box" if args.len() == 1 => {
             let elem_ty = generic_arg_type(&args, span)?;
@@ -620,7 +622,7 @@ fn classify(
         }
         _ if args.is_empty() => Ok((
             quote!(::streamscribe::TypeOptions::model(<#ty as ::streamscribe::ScribeModel>::model_def())),
-            Conv::Model(ty.clone()),
+            Conv::Model(Box::new(ty.clone())),
         )),
         _ => Err(syn::Error::new(
             span,
@@ -939,7 +941,7 @@ fn expand_struct(input: &DeriveInput, data: &syn::DataStruct) -> syn::Result<Tok
         let (mut opts, conv) = if fattrs.transparent {
             (
                 quote!(<#fty as ::streamscribe::ScribeTransparent>::scribe_type_options()),
-                Conv::Transparent(field.ty.clone()),
+                Conv::Transparent(Box::new(field.ty.clone())),
             )
         } else {
             classify(&field.ty, fattrs.type_override.as_deref(), &fattrs)?
@@ -972,8 +974,7 @@ fn expand_struct(input: &DeriveInput, data: &syn::DataStruct) -> syn::Result<Tok
             let mut def = quote!(::streamscribe::FieldDef::new(#name_lit, #order, #opts));
             if let (Some(o), Some(w)) = (fattrs.bit_offset, fattrs.bit_width) {
                 def.extend(quote!(.with_bits(#o, #w)));
-            } else if fattrs.bit_width.is_some() {
-                let w = fattrs.bit_width.unwrap();
+            } else if let Some(w) = fattrs.bit_width {
                 def.extend(quote!(.with_bits(0u32, #w)));
             }
             if let Some(s) = &fattrs.when_s {
