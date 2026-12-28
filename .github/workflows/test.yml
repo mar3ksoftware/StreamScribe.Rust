@@ -20,7 +20,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          cargo clippy --all-targets -- -D warnings 2>&1 | tee clippy-output.log
+          cargo clippy --color=never --all-targets -- -D warnings 2>&1 | tee clippy-output.log
           code=${PIPESTATUS[0]}
           set -e
           if [ "$code" -ne 0 ]; then
@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          cargo clippy --all-targets --features derive,serde -- -D warnings 2>&1 | tee clippy-output.log
+          cargo clippy --color=never --all-targets --features derive,serde -- -D warnings 2>&1 | tee clippy-output.log
           code=${PIPESTATUS[0]}
           set -e
           if [ "$code" -ne 0 ]; then
